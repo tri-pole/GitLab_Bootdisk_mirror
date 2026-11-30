@@ -156,7 +156,7 @@ shopt -s nullglob
 imgfile_dir=${WORK_DIR:-$PWD}
 
 ubuntu_name=Ubuntu       # Used for the image name and in grub.cfg
-ubuntu_edition=Noble     # Tested with Focal, Jammy and Noble.
+ubuntu_edition=Resolute  # Tested with Jammy, Noble and Resolute.
 debian_name=Debian       # Used for the image name and in grub.cfg
 debian_edition=Trixie    # Tested with Bullseye, Bookworm and Trixie.
 devuan_name=Devuan       # Used for the image name and in grub.cfg
@@ -208,7 +208,7 @@ devuan_repourl="http://deb.devuan.org/merged"
 # Location of Devuan specific debootstrap scripts.
 devuan_dbscripts_url="https://pkgmaster.devuan.org/devuan/pool/main/d/debootstrap"
 # Current Devuan tarball with debootstrap scripts (update when Devuan does).
-devuan_dbscripts_tgz="debootstrap_1.0.145devuan1.tar.gz"
+devuan_dbscripts_tgz="debootstrap_1.0.145devuan2.tar.gz"
 
 # Ophub repo (dir.) with u-boot.bin files for use as chainloader u-boot.ext.
 ophub_repo_url="https://github.com/ophub"
@@ -760,7 +760,7 @@ set -Eeuo pipefail
 
 apt-get update
 # The linux-headers-generic package can be added if desired.
-DEBIAN_FRONTEND=noninteractive apt -y install linux-image-generic
+DEBIAN_FRONTEND=noninteractive apt -y install linux-image-generic initramfs-tools
 echo "Setting FSTYPE to $rootfs_type in /etc/initramfs-tools/initramfs.conf"
 sed -i "s/.*FSTYPE=.*/FSTYPE=${rootfs_type}/g" /etc/initramfs-tools/initramfs.conf
 DEBIAN_FRONTEND=noninteractive apt -y install dialog network-manager u-boot-tools
@@ -809,7 +809,7 @@ set -Eeuo pipefail
 apt-get update
 
 # The linux-headers-arm64 package can be added if desired.
-DEBIAN_FRONTEND=noninteractive apt -y install linux-image-arm64
+DEBIAN_FRONTEND=noninteractive apt -y install linux-image-arm64 initramfs-tools
 echo "Setting FSTYPE to $rootfs_type in /etc/initramfs-tools/initramfs.conf"
 sed -i "s/.*FSTYPE=.*/FSTYPE=${rootfs_type}/g" /etc/initramfs-tools/initramfs.conf
 DEBIAN_FRONTEND=noninteractive apt -y install locales $time_pkg u-boot-tools
@@ -850,7 +850,7 @@ set -Eeuo pipefail
 apt-get update
 
 # The linux-headers-arm64 package can be added if desired.
-DEBIAN_FRONTEND=noninteractive apt -y install linux-image-arm64
+DEBIAN_FRONTEND=noninteractive apt -y install linux-image-arm64 initramfs-tools
 echo "Setting FSTYPE to $rootfs_type in /etc/initramfs-tools/initramfs.conf"
 sed -i "s/.*FSTYPE=.*/FSTYPE=${rootfs_type}/g" /etc/initramfs-tools/initramfs.conf
 echo "Enabling serial console login (T0) in /etc/inittab."
@@ -1203,7 +1203,7 @@ echo "Running kernel post{inst,rm} hook (simple version) for grub.cfg ..."
 # let the booted Linux image inherit the dtb used by the bootloader), so it
 # is passed to the mkgrubcfg_simple.bash script only if it exists.
 if [[ -f /etc/default/dtb ]]; then
-    rootfsUUID="\${rootfs_UUID_:-}" dtb_path="/boot/bootfs/${dtbfile_name}" \
+    rootfsUUID="\${rootfs_UUID_:-}" dtb_path="/etc/default/dtb" \
         bash -c '/usr/local/bin/mkgrubcfg_simple.bash'
 else
     rootfsUUID="\${rootfs_UUID_:-}" \
