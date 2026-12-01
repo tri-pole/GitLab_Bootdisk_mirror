@@ -110,6 +110,10 @@
 # - Networking is handled by NetworkManager on Ubuntu and by the ifupdown
 #   mechanism (/etc/network/interfaces) on Debian.
 # - The numbering of the eth interfaces may vary, so try all RJ45 connectors.
+# - On Debian, the network interface name listed in /etc/network/interfaces
+#   must be checked against the actual one provided by systemd (chk: ip l).
+# - Domain name resolution is now handled (also on Debian) by systemd, see
+#   e.g. sec 2.1 in https://wiki.archlinux.org/title/Systemd-resolved
 # - On some boxes it is necessary to run (as user) the script g12_sound.sh to
 #   get sound working. (Afterwards, check for soundcards with e.g. aplay -L)
 # - The package linux-firmware is installed but firmware for e.g. a specific
@@ -135,8 +139,6 @@
 #   prompt then enter the command "r" which will take you to the recovery and
 #   transformation options. There, enter the command "f" to load the MBR and
 #   build a fresh GPT from it. At last, exit gdisk with "w" (write).
-# - Domain name resolution is now handled (also on Debian) by systemd, see
-#   e.g. sec 2.1 in https://wiki.archlinux.org/title/Systemd-resolved
 # - A recent version of debian-archive-keyring is required on the host.
 #
 # - ToDo: Perhaps pass rootPARTUUID via a file on the image (before jail) in
