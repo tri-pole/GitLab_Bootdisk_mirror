@@ -48,6 +48,17 @@
 # u-boot.ext when booting via chainloading). A root ssh key file specified by
 # root_sshkey_loc can also be supplied in this directory.
 #
+# Recommended commands on first boot:
+# dpkg-reconfigure tzdata
+# dpkg-reconfigure locales
+# dpkg-reconfigure keyboard-configuration
+# dpkg-reconfigure console-setup (at least for Debian)
+# dpkg-reconfigure openssh-server # Generate new ssh host keys (important).
+# update-initramfs -c -k $(uname -r)
+# reboot
+# adduser memyselfandi
+# apt update && apt upgrade
+#
 # Image tested on: Ugoos AM6 plus (s922x) for booting and running the image,
 # and on QEMU (qemu-system-x86_64 (host) and qemu-system-aarch64 (chroot
 # jail)) for developing/building the image.

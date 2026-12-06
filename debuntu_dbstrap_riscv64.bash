@@ -42,6 +42,17 @@
 # Typical workflow: Edit the parameters below and run the script from a temp.
 # dir. (the image and all temporary files will be created in this directory.).
 #
+# Recommended commands on first boot:
+# dpkg-reconfigure tzdata
+# dpkg-reconfigure locales
+# dpkg-reconfigure keyboard-configuration
+# dpkg-reconfigure console-setup (at least for Debian)
+# dpkg-reconfigure openssh-server # Generate new ssh host keys (important).
+# update-initramfs -c -k $(uname -r)
+# reboot
+# adduser memyselfandi
+# apt update && apt upgrade
+#
 # Image tested on: VisionFive 2, v1.3b (8GB).
 #
 # Usage: (as root or w/ sudo) ./debuntu_dbstrap_riscv64.bash <distro>
