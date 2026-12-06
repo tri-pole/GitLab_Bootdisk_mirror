@@ -53,7 +53,8 @@
 # dpkg-reconfigure locales
 # dpkg-reconfigure keyboard-configuration
 # dpkg-reconfigure console-setup (at least for Debian)
-# dpkg-reconfigure openssh-server # Generate new ssh host keys (important).
+# rm /etc/ssh/ssh_host_*          # Remove installed ssh host keys.
+# dpkg-reconfigure openssh-server # Generate new ssh host keys.
 # update-initramfs -c -k $(uname -r)
 # reboot
 # adduser memyselfandi
