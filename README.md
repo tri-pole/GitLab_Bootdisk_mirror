@@ -6,7 +6,7 @@ __News:__
 RISCV64, e.g. on VisionFive 2 (on UART/serial console, and on HDMI if the
 kernel supports it). For both architectures the ability to boot compressed
 kernels (e.g. recent Fedora) has also been added as well as an option for
-remote mode (Petitboot UI over telnet).
+remote mode (Petitboot UI over telnet or ssh).
 
 __TL;DR:__
 On an single board computer (SBC) or TV-box with working u-boot you can get
@@ -52,6 +52,8 @@ implemented in the form of an initramfs.
 `Petitboot` provides a somewhat nicer UI (cf. screenshots below) and can boot
 [grub](https://wiki.archlinux.org/title/GRUB) configurations defined in
 `grub.cfg`, and works for both ARM64 and RISCV64 (including `bzImage`).
+`Petitboot` can also operate in remote mode where the UI is served over telnet
+or ssh, enabling completely headless multiboot.
 On the other hand, `u-root` (which recently got support for RISCV64) can boot
 (simple) grub configurations as well as a subset of
 [syslinux](https://wiki.syslinux.org/wiki/index.php?title=SYSLINUX)
@@ -83,8 +85,7 @@ the C source at [Github](https://github.com/open-power/petitboot) or using the
 scripts [`petitboot_mkinird_riscv64.bash`](petitboot_mkinitrd_riscv64.bash)
 and [`petitboot_mkinird_aarch64.bash`](petitboot_mkinitrd_aarch64.bash).
 Initramfs built with these scripts provide additional functionality over that
-which is present in the `Petitboot` code at Github, such as remote mode
-(`Petitboot` UI over telnet or ssh).
+which is present in the `Petitboot` code at Github, such as remote mode.
 The build scripts can be executed natively on an RISCV64/ARM64 host or an
 RISCV64/ARM64 build host run in a QEMU emulator.
 Alternatively, the scripts can be run in a docker environment and there is a
