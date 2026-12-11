@@ -83,11 +83,11 @@ machines; one per machine is the more private choice.
 5. On the client: add the printed `known_hosts` line (or pin by fingerprint
    from the sticker) and `ssh root@192.168.1.50` → the PB UI.
 
-## Threat model (frank)
+## Threat model
 
 - The host key is in **plain view** on the boot partition (kernel command
-  line, `dmesg`, console `exec sh`). Accepted by design — this protects
-  against network sniffing/MITM only, not against hardware/console access.
+  line, `dmesg`, console `exec sh`). A design choice — this protects
+  against network sniffing/MITM _only_, not against hardware/console access.
 - `pb_clientkeypub` is a public key; rotating it is trivial (new value in
   the conf, no client changes).
 - Rotating the host key = new `pb_hostkeypriv` in the conf + updated
