@@ -10,6 +10,11 @@ The author is Tripole unless otherwise noted.
 
 # petitboot_mkinitrd_aarch64.bash
 
+## [v0.22] 26-12-11
+
+## Added (Qwen3.8, some assistance by Tripole)
+ - ssh remote mode (dropbear ssh server, static or first-connect generated host key).
+
 ## [v0.21] 26-11-12
 
 ### Changed (Qwen3.8, some assistance by Tripole)

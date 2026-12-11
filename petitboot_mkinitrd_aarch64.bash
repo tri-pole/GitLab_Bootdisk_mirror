@@ -2,6 +2,7 @@
 
 # petitboot_mkinitrd_aarch64.bash
 #
+# 26-12-11: v0.22, Qwen3.8 and Tripole (dropbear; ssh remote mode)
 # 26-11-12: v0.21, Qwen3.8
 # 26-10-14: v0.19, Tripole and Qwen3.8
 # 26-02-10: v0.17, Tripole
@@ -22,7 +23,8 @@
 # Ugoos AM6 plus and on Le Potato.
 
 # Dependencies: GNU build tools w/ compiler suite, installed dependencies for
-# the packages kexec, busybox, iproute2, e2fsprogs, petitboot and eudev.
+# the packages kexec, busybox, iproute2, e2fsprogs, petitboot, eudev and
+# dropbear.
 # For example, on a default installation of debian-12.8.0-arm64-netinst.iso
 # or Ubuntu Server 22.04.5 all the dependencies could be satisfied by
 # installing the following packages (along with their dependencies):
@@ -67,10 +69,10 @@
 # - Sometimes there is a delay before any bootable configurations show up in
 #   the main UI (and only a "bare-bones" menu is shown). This is because some
 #   bus is slow to respond (e.g. a USB bus/device). There is also a default
-#   delay of a few secs (configurable) before starting the main UI to allow for
-#   all devices to be detected before the UI is drawn but sometimes, e.g. when
-#   many devices are connected, the scan may take even longer.
-# - There are ten kernel command line options that can be sent to the kernel
+#   delay of a few secs (configurable) before starting the main UI to allow
+#   for all devices to be detected before the UI is drawn but sometimes, e.g.
+#   when many devices are connected, the scan may take even longer.
+# - There are twelve kernel command line options that can be sent to the kernel
 #   running Petitboot and which will direct the behavior of Petitboot:
 #   * pb_no_autoboot={true,false} (default false). No autoboot if true.
 #       (Petitboot has a default autoboot of 10s (here patched to 60s), but the
@@ -93,16 +95,44 @@
 #       default mode, the code will detect uncompressed items and leave them
 #       as-is.) The compression formats recognized for kernels are gzip, xz,
 #       bzip2, lzma, lzo and zstd.
-#   Remote mode: If the option pb_rootpw is given along with one of the options
-#       pb_ipstr or pb_hostname then Petitboot starts in remote mode and waits
-#       for telnet login (tcp/23) where the UI appears. If pb_hostname is given
-#       then the IP address is obtained via DHCP, otherwise the IP address used
-#       is the one supplied in pb_ipstr (pb_hostname/DHCP has precedence).
-#   * pb_rootpw={string,undef} (default undefined). Root password for telnet.
+#   -- Remote mode (telnet or ssh) ---
+#   If the option pb_rootpw is defined, along with one of the two options
+#   pb_ipstr or pb_hostname, then Petitboot starts in telnet remote mode, where
+#   the UI can be accessed via telnet (and the console will only give a shell).
+#   If the option pb_clientkeypub is defined, together with one of pb_ipstr or
+#   pb_hostname, then Petitboot starts in ssh remote mode, where the UI can be
+#   accessed via ssh (and the console will only give a shell). If the options
+#   for both remote modes are given, ssh mode takes precedence (telnet is not
+#   started; a notice is given on the console).
+#   --- Options common for remote mode (telnet and ssh) ---
 #   * pb_ipstr={xxx.yyy.zzz.uuu/vv,undef} (default is undef) IPv4 addr/prefix.
 #       The option pb_ipstr sets the IP address and subnet size (prefix) in rm.
 #   * pb_hostname={string,undef} (default undef). Hostname (for DHCP in rm).
 #   * pb_netdev={string,undef} (default eth0). Only applies to remote mode.
+#   --- Option for telnet remote mode ---
+#   * pb_rootpw={string,undef} (default undefined). Root password for telnet.
+#   --- Option for ssh remote mode ---
+#   In ssh mode, pb_clientkeypub must be defined and hold the client key. If
+#   pb_hostkeypriv is defined then this is used as host key (otherwise a host
+#   key is generated when a connection is made to the the dropbear ssh server).
+#   The server listening port is tcp/22 (set in the here-doc for /init below).
+#   * pb_clientkeypub={base64 string,undef} (default undefined). The base64
+#       part (only) of an "ssh-ed25519" public key line (authorized_keys
+#       format, without the "ssh-ed25519 " prefix and without a comment).
+#       (On a build machine: pb_clientkeypub=$(cut -d' ' -f2 id_pb.pub),
+#       where id_pb.pub is the client public key file; see
+#       petitboot_key_mgmt.bash.)
+#   * pb_hostkeypriv={base64 string,undef}, default is undefined. The base64
+#     encoding (one line, no whitespace) of an OpenSSH-format ed25519 private
+#     key file (the ssh host key). At boot it is decoded and written to
+#     /etc/dropbear/openssh_ed25519_host_key which is then converted with
+#     dropbearconvert to /etc/dropbear/dropbear_ed25519_host_key in dropbear
+#     format (the dropbear server can only load host keys in dropbear format).
+#     (The host key is secret, but by design it resides on the kernel command
+#     line, i.e. in plain view on the boot partition.)
+#     (On a build machine: pb_hostkeypriv=$(base64 -w0 pbhostkey), where
+#     pbhostkey is the private key file, e.g. made with
+#     ssh-keygen -t ed25519 -N '' -f pbhostkey; see petitboot_key_mgmt.bash.)
 
 # Things to note about Busybox and other utils:
 # - When entering the Busybox command line you will see an error message like
@@ -228,6 +258,16 @@ eudev_udev_rules_list=("50-udev-default.rules" "60-autosuspend.rules"
                        "60-serial.rules" "64-btrfs.rules" "64-btrfs.rules.in"
                        "70-memory.rules" "70-mouse.rules" "75-probe_mtd.rules")
 
+# The ssh server (dropbear) for the ssh remote mode (see the init script).
+# The server plus the dropbearconvert helper tool are built and installed
+# (the ssh client and dropbearkey are not needed here - key management is
+# done on the build machine; dropbearconvert is used by the init script to
+# convert/validate the host key; see the build step below).
+dropbear_ver=2026.94
+dropbear_url_base=https://matt.ucc.asn.au/dropbear
+db_tarball_repo_name=dropbear-${dropbear_ver}.tar.bz2
+db_tarball_local_name=dropbear-v${dropbear_ver}.tar.bz2
+
 # The terminal definition files listed here will be copied into the initramfs.
 # Petitboot uses the linux terminal per default. (This is defined as TERM=linux
 # in the script ${pb_build}/utils/pb-console which is copied to the initramfs
@@ -242,6 +282,7 @@ dyn_linked_exe_list_noe2fs=("/sbin/kexec_bin" "/usr/bin/file" "/usr/bin/grep"
                             "/usr/bin/udevd" "/usr/bin/udevadm" "/usr/bin/collect"
                             "/bin/ip" "/usr/sbin/pb-event" "/usr/sbin/pb-config"
                             "/usr/sbin/pb-discover" "/usr/sbin/petitboot-nc"
+                            "/usr/sbin/dropbear" "/usr/sbin/dropbearconvert"
                             "/usr/bin/gpg" "/usr/lib/udev/scsi_id"
                             "/usr/lib/udev/ata_id" "/usr/lib/udev/cdrom_id"
                             "/usr/lib/udev/dmi_memory_id" "/usr/lib/udev/fido_id")
@@ -345,6 +386,7 @@ iproute2:    $iproute2_ver
 e2fsprogs:   $e2fsprogs_ver$e2fsprogs_build_info
 Petitboot:   $petitboot_ver
 eudev:       $eudev_ver
+Dropbear:    $dropbear_ver
 
 to build the initramfs on a $host_info host running
 
@@ -374,6 +416,26 @@ EOF
 etc_motd=$(cat <<"EOF"
 This is the Busybox shell (ash).
 For some usage notes, see /usr/share/busybox/README_PB_Busybox.txt
+EOF
+)
+
+README_dropbear=$(cat <<EOF
+Notes for Dropbear $dropbear_ver on Petitboot $petitboot_ver :
+
+  The ssh client public key and (the optional) host key are passed via the
+  kernel command line options pb_clientkeypub and pb_hostkeypriv (see the
+  header comments in the init script embedded in the build script). If a host
+  key is not supplied on the kernel command line, a host key is generated by
+  dropbear when a connection is initiated. In ssh remote mode the init script
+  installs the key(s) supplied on the kernel command line at the appropriate
+  location(s) (the host key is converted from OpenSSH format to dropbear
+  format with dropbearconvert, which also validates it) and starts the server
+  (for public key login only) on tcp/22 (set in /init). The dropbearconvert
+  helper binary is installed as well (it is used by the init script to
+  convert and validate the host key supplied on the kernel command line).
+  Note: if the supplied host key is invalid or absent, the generated
+  replacement key has a DIFFERENT fingerprint (known_hosts/sticker will not
+  match it; verify the new fingerprint before trusting the connection).
 EOF
 )
 
@@ -418,20 +480,31 @@ EOF
 init_script=$(cat <<"EOF"
 #!/bin/sh
 
-# 22-07-29, 23-10-07, 26-01-05, Tripole
+# 26-12-09, Qwen3.8 and Tripole (ssh remote mode)
 # 26-10-14, Tripole and Qwen3.8
+# 22-07-29, 23-10-07, 26-01-05, Tripole
 # Adapted from Raptor Engineering's How-To note on Petitboot.
 # https://www.raptorengineering.com/content/kb/1.html
 
-# This script can collect and use seven arguments from the kernel command line
-# (typically the trailing part). Another three arguments from the kernel
+# This script can collect and use nine arguments from the kernel command
+# line (typically the trailing part). Another three arguments from the kernel
 # command line are used in scripts in the initramfs. The arguments used in
-# this script are pb_no_autoboot, pb_nonet, pb_delay, pb_ipstr, pb_rootpw and
-# pb_netdev. If (and only if) the two parameters pb_ipstr and pb_rootpw are
-# both defined, then Petitboot starts in remote mode, where the UI can be
-# accessed via telnet (and the console will only give a shell).
+# this script are pb_no_autoboot, pb_nonet, pb_delay, pb_ipstr, and pb_rootpw,
+# pb_hostname, pb_netdev (telnet remote mode) and pb_clientkeypub,
+# pb_hostkeypriv (ssh remote mode). If the parameter pb_rootpw is defined,
+# along with one of the two parameters pb_ipstr or pb_hostname, then Petitboot
+# starts in telnet remote mode, where the UI can be accessed via telnet (and
+# the console will only give a shell). If the parameter pb_clientkeypub is
+# defined (together with one of pb_ipstr or pb_hostname), then Petitboot
+# starts in ssh remote mode, where the UI can be accessed via ssh (and the
+# console will only give a shell). If the parameter pb_hostkeypriv is defined
+# it is used as host key (otherwise a host key is generated when a connection
+# is initiated). If the parameters for both remote modes are given, ssh mode
+# takes precedence (telnet is not started; a notice is given on the console).
+# The options these parameters represent are described in more detail below.
 
-# Kernel command line arguments used in this script:
+# Kernel command line arguments/options used in this script:
+#   -- General options --
 # * pb_no_autoboot={true,false,undef}, default is false (i.e. do autoboot).
 #   If pb_no_autoboot=true the autoboot function is disabled. When the autoboot
 #   function is enabled the first boot entry (after Petitboot's sorting) in the
@@ -439,18 +512,42 @@ init_script=$(cat <<"EOF"
 #   Petitboot is typically 10s (but this may have been altered by patches).
 # * pb_nonet={true,false,undef}, default is false (i.e. bring up network).
 #   If pb_nonet=true then pb-discover is started in a netns network jail so
-#   that only the loopback interface works (thus also disabling PXE/netboot).
+#   that only the loopback interface works. This disables the remote mode
+#   (telnet and ssh) and also disables PXE/netboot.
 # * pb_delay={nonnegative integer,undef}, units of seconds, default is 1.
 #   The variable pb_delay can be used to give a delay time before the main UI
 #   comes up. This can be useful to let certain hardware "settle" (see below).
-#   Remote (UI) mode options. This mode is triggered if pb_rootpw is set and
-#   one of pb_hostname or pb_ipstr is set (the option pb_netdev is optional).
-# * pb_rootpw={string,undef}, default is undefined. Root password for telnet.
-# * pb_hostname={string,undef}, default is undefined. Hostname for telnet DHCP.
-# * pb_ipstr={xxx.yyy.zzz.uuu/vv,undef}, default is undef, IPv4 addr/prefix.
-#   The option pb_ipstr sets IP address and subnet size for telnet static addr.
+#
+#   -- Options common for remote mode (telnet and ssh) --
 # * pb_netdev={string}, default is eth0. Network device name for remote mode.
-
+# * pb_hostname={string,undef}, default is undefined. Hostname for DHCP.
+# * pb_ipstr={xxx.yyy.zzz.uuu/vv,undef}, default is undef, IPv4 addr/prefix.
+#   The option pb_ipstr sets IP address and subnet size for static addr.
+#
+#   -- Option for telnet remote mode --
+#   This mode is triggered if pb_rootpw is set and one of pb_hostname or
+#   pb_ipstr is set (the option pb_netdev is optional).
+# * pb_rootpw={string,undef}, default is undefined. Root password for telnet.
+#
+#   -- Option for ssh remote mode --
+#   This mode is triggered if pb_clientkeypub is set and one of pb_hostname or
+#   pb_ipstr is set (the option pb_netdev is optional). If pb_hostkeypriv is
+#   set then it is used as host key (otherwise a host key is generated by
+#   dropbear when a connection is initiated).
+# * pb_clientkeypub={base64 string,undef}, default is undefined. The base64
+#   part (only) of an "ssh-ed25519" public key line (authorized_keys format,
+#   without the "ssh-ed25519 " prefix and without a comment). It is not
+#   secret. (No whitespace is allowed on the kernel command line, hence the
+#   prefix is re-added below.)
+# * pb_hostkeypriv={base64 string,undef}, default is undefined. The base64
+#   encoding (one line, no whitespace) of an OpenSSH-format ed25519 private
+#   key file (the ssh host key). At boot it is decoded and written to
+#   /etc/dropbear/openssh_ed25519_host_key which is then converted with
+#   dropbearconvert to /etc/dropbear/dropbear_ed25519_host_key in dropbear
+#   format (the dropbear server can only load host keys in dropbear format).
+#   (The host key is secret, but by design it resides on the kernel command
+#   line, i.e. in plain view on the boot partition.)
+#
 # Kernel command line arguments used in other scripts:
 # * pb_no_decompr={true,false}, default false. Decompression of a kernel to be
 #   loaded is never attempted if this option is set to true. (In the default
@@ -463,7 +560,7 @@ init_script=$(cat <<"EOF"
 #   name, b = board info string, s = SoC info string.
 # * pb_mem_max={hex number,undef}, default undef. Passed to kexec_wrapper.sh
 #   via the shell that kexec_wrapper is executed in (Petitboot main UI or the
-#   telnet login shell in remote mode).
+#   telnet/ssh login shell in remote mode).
 
 if [ "$pb_no_autoboot" != "false" ] && [ "$pb_no_autoboot" != "true" ] ; then
     pb_no_autoboot=false
@@ -495,26 +592,38 @@ start_wait () {
     fi
 }
 
-remote_mode=""
+# Check if remote mode (via telnet or ssh) is to be enabled.
+# ssh mode takes precedence over telnet mode: on an untrusted network we
+# do not want a plain text login channel left open (e.g. by a stale
+# pb_rootpw in the boot configuration).
+telnet_mode=""
+ssh_mode=""
 netdev=eth0
 if [ "$pb_nonet" = "false" ] && [ ! -z "$pb_rootpw" ] && \
      ( [ ! -z "$pb_ipstr" ] || [ ! -z "$pb_hostname" ] ) ; then
     if [ ! -z "$pb_hostname" ]; then
-        remote_mode=dhcp
+        telnet_mode=dhcp
     else
-        remote_mode=static
+        telnet_mode=static
     fi
     if [ ! -z "$pb_netdev" ]; then
         netdev=$pb_netdev
     fi
 fi
+if [ "$pb_nonet" = "false" ] && [ ! -z "$pb_clientkeypub" ] && \
+     ( [ ! -z "$pb_ipstr" ] || [ ! -z "$pb_hostname" ] ) ; then
+    if [ ! -z "$pb_hostname" ]; then
+        ssh_mode=dhcp
+    else
+        ssh_mode=static
+    fi
+    if [ ! -z "$pb_netdev" ]; then
+        netdev=$pb_netdev
+    fi
+    telnet_mode=""
+fi
 
 /bin/busybox --install -s
-
-CURRENT_TIMESTAMP=$(date '+%s')
-if [ $CURRENT_TIMESTAMP -lt $(date '+%s') ] ; then
-     date -s "@$(date '+%s')"
-fi
 
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
@@ -540,6 +649,13 @@ fi
 pb_nc_cmd="/usr/sbin/petitboot-nc"
 pb_nc_opt="-v"
 
+# In remote mode (telnet or ssh) we run pb-discover in a network namespace jail
+# so that its network handling cannot touch the interface carrying this telnet
+# or ssh session. In particular, the "Rescan devices" UI entry makes pb-discover
+# call network_shutdown(), which brings all tracked interfaces down and flushes
+# their addresses. Without the jail that would kill this session (and the UI
+# wedges on the dead pty). Only loopback exists in the jail, so no PXE/netboot.
+# (In the messages below "[ -- -- ]" are for status and "[ ]" are for info.)
 if [ "$pb_nonet" = "true" ] ; then
     # Set up a network namespace to deny Petiboot access to external networks.
     /bin/ip netns add mininet
@@ -547,25 +663,20 @@ if [ "$pb_nonet" = "true" ] ; then
     /bin/ip netns exec mininet "$pb_discover_cmd" $pb_discover_opt 2>/dev/null &
     start_wait $delay
     /bin/ip netns exec mininet "$pb_nc_cmd" $pb_nc_opt
-elif [ ! -z "$remote_mode" ] ; then
+elif [ ! -z "$telnet_mode" ] ; then
     mkdir /dev/pts
     mount -t devpts none /dev/pts
-    # Run pb-discover in a network namespace jail so that its network handling
-    # cannot touch the interface carrying this telnet session. In particular,
-    # the "Rescan devices" UI entry makes pb-discover call network_shutdown(),
-    # which brings all tracked interfaces down and flushes their addresses.
-    # Without the jail that would kill this session (and the UI wedges on the
-    # dead pty). Only loopback exists in the jail, so no PXE/netboot.
     /bin/ip netns add mininet
     /bin/ip netns exec mininet /bin/ip link set dev lo up
+    mkdir -p /root
     echo -e "export pb_mem_max=$pb_mem_max" > /root/.profile
     echo -e "/bin/ip netns exec mininet $pb_discover_cmd $pb_discover_opt 2>/dev/null &" >> /root/.profile
     echo -e "sleep $delay && $pb_nc_cmd $pb_nc_opt" >> /root/.profile
     echo "root:x:0:0:root:/root:/bin/sh" > /etc/passwd
-    echo -e "${pb_rootpw}\\n${pb_rootpw}" | passwd >/dev/null 2>&1
-    echo "[ -- Petitboot in remote mode -- ]"
+    echo -e "${pb_rootpw}\n${pb_rootpw}" | passwd >/dev/null 2>&1
+    echo "[ -- Enabling telnet remote mode for Petitboot -- ]"
     ip_addr=$(echo $pb_ipstr | cut -d '/' -f1)
-    if [ "$remote_mode" = "dhcp" ]; then
+    if [ "$telnet_mode" = "dhcp" ]; then
         hostname "$pb_hostname"
         udhcpc -s /usr/share/udhcpc/simple.script -i "$netdev" -x hostname:"$pb_hostname"
         echo "[ -- Waiting for telnet login (root, tcp/23) on host: '$pb_hostname' -- ]"
@@ -578,6 +689,79 @@ elif [ ! -z "$remote_mode" ] ; then
     fi
     /usr/sbin/telnetd
     echo "[ To resume Petitboot UI here: killall telnetd && source /root/.profile ]"
+elif [ ! -z "$ssh_mode" ] ; then
+    mkdir /dev/pts
+    mount -t devpts none /dev/pts
+    /bin/ip netns add mininet
+    /bin/ip netns exec mininet /bin/ip link set dev lo up
+    mkdir -p /root
+    mkdir -p /etc/dropbear
+    mkdir -p /root/.ssh
+    chmod 700 /root/.ssh
+    # In order for the PB UI to display properly we force TERM here (the
+    # initramfs only contains the term definitions listed in the build
+    # script; the TERM the ssh client sends is typically not among them).
+    # The forced command runs a login shell, which starts the PB UI via
+    # /root/.profile (same trick as the telnet mode). Note the leading
+    # space on the next line: it separates the option from the key.
+    echo -n 'command="env TERM=linux /bin/sh -l"' > /root/.ssh/authorized_keys
+    echo " ssh-ed25519 $pb_clientkeypub" >> /root/.ssh/authorized_keys
+    chmod 600 /root/.ssh/authorized_keys
+    # Root account with a locked password: public key login only (the
+    # dropbear -s flag below also disables password logins outright).
+    echo "root:x:0:0:root:/root:/bin/sh" > /etc/passwd
+    echo "root:!:0:0:99999:7:::" > /etc/shadow
+    # Same UI trick as telnet mode: the login shell runs the PB UI.
+    echo -e "export pb_mem_max=$pb_mem_max" > /root/.profile
+    echo -e "/bin/ip netns exec mininet $pb_discover_cmd $pb_discover_opt 2>/dev/null &" >> /root/.profile
+    echo -e "sleep $delay && $pb_nc_cmd $pb_nc_opt" >> /root/.profile
+    if [ ! -z "$pb_rootpw" ]; then
+        echo "[ NOTE: Both pb_rootpw AND pb_clientkeypub are set; ]"
+        echo "[ (ssh takes precedence and telnet is NOT started). ]"
+    fi
+
+    dropbear_hostkey_opt="-R"
+    if [ ! -z "$pb_hostkeypriv" ] ; then
+        echo "$pb_hostkeypriv" | base64 -d > /etc/dropbear/openssh_ed25519_host_key 2>/dev/null
+        if ! /usr/sbin/dropbearconvert openssh dropbear \
+               /etc/dropbear/openssh_ed25519_host_key \
+               /etc/dropbear/dropbear_ed25519_host_key >/dev/null 2>&1 ; then
+             echo "[ WARNING: pb_hostkeypriv is not a valid OpenSSH host key. ]"
+             echo "[ A server generated host key will be used instead. ]"
+             rm -f /etc/dropbear/openssh_ed25519_host_key
+             rm -f /etc/dropbear/dropbear_ed25519_host_key
+        else
+             echo "[ pb_hostkeypriv decoded to a valid OpenSSH host key; it will be used. ]"
+             chmod 600 /etc/dropbear/dropbear_ed25519_host_key
+             dropbear_hostkey_opt="-r /etc/dropbear/dropbear_ed25519_host_key"
+        fi
+    else
+        echo "[ No pb_hostkeypriv given; using server generated host key. ]"
+    fi
+
+    echo "[ -- Enabling ssh remote mode for Petitboot -- ]"
+    ip_addr=$(echo $pb_ipstr | cut -d '/' -f1)
+    if [ "$ssh_mode" = "dhcp" ]; then
+        hostname "$pb_hostname"
+        udhcpc -s /usr/share/udhcpc/simple.script -i "$netdev" -x hostname:"$pb_hostname"
+        echo "[ -- Waiting for ssh login (root, tcp/22) on host: '$pb_hostname' -- ]"
+    else
+        hostname "pb-${ip_addr}"
+        ip addr add "$pb_ipstr" dev "$netdev"
+        sleep 1
+        ip link set dev "$netdev" up
+        echo "[ -- Waiting for ssh login (root, tcp/22) on IP: $ip_addr -- ]"
+    fi
+
+    # dropbear cmd line opts:
+    # -p: <tcp_port> ssh server listening port
+    # -s:            no password logins
+    # -j/-k:         no local/remote port forwarding
+    # -E:            log to stderr (i.e. console; no syslog daemon in the initramfs)
+    # -R:            generate the host key file at startup
+    # -r: <key_file> host key file
+    /usr/sbin/dropbear -p 22 -s -j -k -E $dropbear_hostkey_opt
+    echo "[ To resume Petitboot UI here: killall dropbear && source /root/.profile ]"
 else
     "$pb_discover_cmd" $pb_discover_opt 2>/dev/null &
     start_wait $delay
@@ -773,8 +957,9 @@ kernel_str=""
 call_str=""
 arg_num=1
 if [ "$#" = 1 ]; then
-    # If telnetd is running (Petitboot remote mode), kill it before kexec -e.
-    kill -s SIGTERM $(pidof telnetd) >/dev/null 2>&1
+    # If telnetd or dropbear is running (Petitboot remote mode), kill it
+    # before kexec -e.
+    kill -s SIGTERM $(pidof telnetd dropbear) >/dev/null 2>&1
     call_str=$1
 else
     # This is one of the cases -s or -l (we map both to -l).
@@ -986,6 +1171,7 @@ mkdir "${temp_dir}/iproute2"
 mkdir "${temp_dir}/e2fsprogs"
 mkdir "${temp_dir}/petitboot"
 mkdir "${temp_dir}/eudev"
+mkdir "${temp_dir}/dropbear"
 mkdir "${temp_dir}/initramfs"
 mkdir "${temp_dir}/initramfs/bin"
 mkdir "${temp_dir}/initramfs/etc"
@@ -993,6 +1179,9 @@ mkdir "${temp_dir}/initramfs/etc/netns"
 mkdir "${temp_dir}/initramfs/etc/netns/mininet"
 mkdir "${temp_dir}/initramfs/newroot"
 mkdir "${temp_dir}/initramfs/proc"
+# Created here (build time) as a belt-and-suspenders measure: the init script
+# also does 'mkdir -p /root' at runtime in the remote mode branches.
+mkdir -m 700 "${temp_dir}/initramfs/root"
 mkdir "${temp_dir}/initramfs/run"
 mkdir "${temp_dir}/initramfs/run/udev"
 mkdir "${temp_dir}/initramfs/sbin"
@@ -1013,6 +1202,7 @@ mkdir "${temp_dir}/initramfs/usr/share/iproute2"
 mkdir "${temp_dir}/initramfs/usr/share/e2fsprogs"
 mkdir "${temp_dir}/initramfs/usr/share/petitboot"
 mkdir "${temp_dir}/initramfs/usr/share/eudev"
+mkdir "${temp_dir}/initramfs/usr/share/dropbear"
 mkdir "${temp_dir}/initramfs/usr/share/udhcpc"
 mkdir "${temp_dir}/initramfs/usr/share/misc"
 mkdir "${temp_dir}/initramfs/var"
@@ -1024,25 +1214,31 @@ cd "${temp_dir}/initramfs"
 ln -s usr/lib lib
 echo " Done."
 
+# NB: 'printf %s\n' (not 'echo -e') writes the variable content verbatim;
+# echo -e would mangle backslash sequences in the content (e.g. the '\n' in
+# the init passwd line and the '\0' sequences in the sysinfo comments would
+# become a real newline / NUL bytes, cf. the files in the 261112 image).
 log_info_n " Setting up 'init' script in initramfs ..."
-echo -e "$init_script" > "${temp_dir}/initramfs/init"
+printf '%s\n' "$init_script" > "${temp_dir}/initramfs/init"
 chmod +x "${temp_dir}/initramfs/init"
 echo " Done."
 
 log_info " Setting up basic configuration files in initramfs tree ..."
 echo    "         /etc/{group,mdev.conf,nsswitch.conf}"
-echo -e "$etc_group" > "${temp_dir}/initramfs/etc/group"
+printf '%s\n' "$etc_group" > "${temp_dir}/initramfs/etc/group"
 touch "${temp_dir}/initramfs/etc/mdev.conf"
-echo -e "$etc_nsswitch_conf" > "${temp_dir}/initramfs/etc/nsswitch.conf"
+printf '%s\n' "$etc_nsswitch_conf" > "${temp_dir}/initramfs/etc/nsswitch.conf"
+echo    "         /usr/share/dropbear/README_dropbear.txt"
+printf '%s\n' "$README_dropbear" > "${temp_dir}/initramfs/usr/share/dropbear/README_dropbear.txt"
 echo    "         /usr/share/udhcpc/default.script"
-echo -e "$usr_share_udhcpc_default_script" \
+printf '%s\n' "$usr_share_udhcpc_default_script" \
 > "${temp_dir}/initramfs/usr/share/udhcpc/default.script"
 chmod 0755 "${temp_dir}/initramfs/usr/share/udhcpc/default.script"
 echo " Done."
 
 log_info_n " Setting up 'sysinfo' script in initramfs tree ..."
 cd "${temp_dir}/initramfs/sbin"
-echo -e "$sbin_sysinfo" >sysinfo
+printf '%s\n' "$sbin_sysinfo" >sysinfo
 chmod +x sysinfo
 ln -s sysinfo dmidecode
 echo " Done."
@@ -1117,6 +1313,10 @@ eudev_pkg_url=${eudev_url_base}/${eudev_tarball_repo_name}
 eudev_pkg_loc=${temp_dir}/downloads/${eudev_tarball_local_name}
 do_download "eudev" "$eudev_pkg_url" "$eudev_pkg_loc"
 
+dropbear_pkg_url=${dropbear_url_base}/${db_tarball_repo_name}
+dropbear_pkg_loc=${temp_dir}/downloads/${db_tarball_local_name}
+do_download "dropbear" "$dropbear_pkg_url" "$dropbear_pkg_loc"
+
 log_info " Downloading the script 'extract-vmlinux' from Linux src ..."
 if wget "$extract_vmlinux_url" -O "${temp_dir}/downloads/extract-vmlinux"; then
     log_ok " Done. The script 'extract-vmlinux' successfully downloaded."
@@ -1166,14 +1366,14 @@ log_info " Installing kexec binary to initramfs tree ..."
 strip "./build/sbin/kexec" -o "${temp_dir}/initramfs/sbin/kexec_bin"
 cd "${temp_dir}/initramfs/sbin"
 log_info_n " Installing kexec wrapper script (and symlink) ..."
-echo -e "$kexec_wrapper" >kexec_wrapper.sh
+printf '%s\n' "$kexec_wrapper" >kexec_wrapper.sh
 chmod 0755 kexec_wrapper.sh
 ln -s kexec_wrapper.sh kexec
 echo " Done."
 log_ok " Finished building and installing kexec-tools."
 
 log_info_n " Writing some notes on kexectools to /usr/share/kexectools ..."
-echo -e "$README_memmax" \
+printf '%s\n' "$README_memmax" \
     > "${temp_dir}/initramfs/usr/share/kexectools/README_memmax.txt"
 echo " Done."
 
@@ -1219,11 +1419,11 @@ echo " Done."
 log_ok " Finished building and installing Busybox."
 
 log_info_n " Writing Busybox notes/README to /usr/share/busybox ..."
-echo -e "$README_PB_Busybox" \
+printf '%s\n' "$README_PB_Busybox" \
     > "${temp_dir}/initramfs/usr/share/busybox/README_PB_Busybox.txt"
 echo " Done."
 log_info_n " Writing /etc/motd ..."
-echo -e "$etc_motd" > "${temp_dir}/initramfs/etc/motd"
+printf '%s\n' "$etc_motd" > "${temp_dir}/initramfs/etc/motd"
 chmod 0644 "${temp_dir}/initramfs/etc/motd"
 echo " Done."
 
@@ -1311,7 +1511,7 @@ echo " Done."
 log_ok " Finished building and installing Petitboot."
 
 log_info_n " Writing buildinfo README to /usr/share/petitboot ..."
-echo -e "$README_petitboot_initrd" \
+printf '%s\n' "$README_petitboot_initrd" \
   > "${temp_dir}/initramfs/usr/share/petitboot/README_petitboot_initrd.txt"
 echo " Done."
 
@@ -1339,6 +1539,26 @@ for udev_rule_item in "${eudev_udev_rules_list[@]}"; do
 done
 echo " Done."
 log_ok " Finished building and installing eudev."
+
+log_info " Building dropbear (ssh server) ..."
+tar -xf "${temp_dir}/downloads/${db_tarball_local_name}" -C "${temp_dir}/dropbear"
+cd "${temp_dir}/dropbear/dropbear-${dropbear_ver}"
+# --disable-zlib: no compression support; --enable-bundled-libtom: use the
+# libtomcrypt/libtommath bundled with the dropbear tarball. The bundled
+# libtom* is linked statically into the binary, so no new shared libraries
+# are needed in the initramfs (the binary links against libc/libm only).
+./configure --prefix=/usr --disable-zlib --enable-bundled-libtom --disable-lastlog
+check_rc $? "dropbear configure"
+# PROGRAMS= ... : build only the specified programs; see also the dropbear SMALL.md file.
+make -j "$no_comp_cores" PROGRAMS="dropbear dropbearconvert"
+check_rc $? "dropbear make"
+[[ -f ./dropbear ]] || { log_err " dropbear binary not found after build, exiting."; exit 1; }
+tar -czf "${temp_dir}/initramfs/usr/share/dropbear/build.tgz" config.log Makefile
+log_info_n " Installing dropbear server and dropbearconvert to initramfs tree ..."
+strip "./dropbear" -o "${temp_dir}/initramfs/usr/sbin/dropbear"
+strip "./dropbearconvert" -o "${temp_dir}/initramfs/usr/sbin/dropbearconvert"
+echo " Done."
+log_ok " Finished building and installing dropbear."
 
 cd "${temp_dir}/downloads"
 log_info " Patching the script 'extract-vmlinux' ..."
