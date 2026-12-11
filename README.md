@@ -76,18 +76,19 @@ holds either `Petitboot` or `u-root`.
 Some (mostly outdated) info about the bootdisk concept in the older (`u-boot`)
 boot script setting for ARM64 can be found in the [attic](attic) area.
 
-### Building Petitboot and u-root
+## Building Petitboot and u-root
 
 An initramfs for `Petitboot` can be built from source, either manually using
 the C source at [Github](https://github.com/open-power/petitboot) or using the
 scripts [`petitboot_mkinird_riscv64.bash`](petitboot_mkinitrd_riscv64.bash)
 and [`petitboot_mkinird_aarch64.bash`](petitboot_mkinitrd_aarch64.bash).
-(Initramfs built with these scripts provide additional functionality over that
-which is present in the `Petitboot` code at Github.)
+Initramfs built with these scripts provide additional functionality over that
+which is present in the `Petitboot` code at Github, such as remote mode
+(`Petitboot` UI over telnet or ssh).
 The build scripts can be executed natively on an RISCV64/ARM64 host or an
-RISCV64/ARM64 build host run in a QEMU emulator, see below.
-An alternative is to run the scripts in a docker environment, e.g. using the
-the wrapper script
+RISCV64/ARM64 build host run in a QEMU emulator.
+Alternatively, the scripts can be run in a docker environment and there is a
+wrapper for this,
 [`petitboot_build_wrapper.bash`](petitboot_build_wrapper.bash), but manually is
 also straightforward, see
 [`README_docker_petitboot_mkinitrd.md`](README_docker_petitboot_mkinitrd.md).
@@ -103,63 +104,6 @@ version of (the toolchain) `Go`, see
 [u-root at Github](https://github.com/u-root/u-root).
 Initramfs with `u-root` built like this can be found
 [here](https://mega.nz/folder/SMt1VLSY#VTR2-eZv4jC7PH4hASp0tg).
-
-### RISCV64 Linux kernel
-
-Linux kernels for RISCV64 can be created with the script
-[`riscv64_kbuild.bash`](riscv64_kbuild.bash) on an x86_64 or RISCV64 build
-host.
-The script produces simple gzipped tarballs with boot files (kernel image,
-initramfs etc.), the module tree, header files and dtbs, for the board
-manufacturers selected.
-It can be used to produce the `vf2-3pole` line of kernels (for VisionFive 2)
-which have `kexec()` enabled and can be used to run `Petitboot`.
-Downloads of tarballs of `vf2-3pole` kernels can be found
-[here](https://mega.nz/folder/jJdTCSQQ#he0JD-96HmJIQDow-QC-VQ).
-
-### ARM64/AARCH64 Linux kernel
-
-Kernels for ARM64/AARCH64 can be created with the script
-[`arm64_kbuild.bash`](arm64_kbuild.bash) on an x86_64 or ARM64 build host.
-The script produces gzipped tarballs with boot files (kernel image, initramfs
-etc.), the module tree, header files and dtbs, for the board manufacturers
-selected.
-For instance, it can be used to produce the `3pole` line of ARM64 kernels
-(which have `kexec()` enabled and can be used to run `Petitboot`/`u-root`).
-These kernels are adapted for Amlogic TV-boxes but has support also for
-Rockchip and Allwinner.
-Downloads of the `3pole` series of kernels can be found
-[here](https://mega.nz/folder/GJNjjSAY#Zru4DqCa6hyYnnkGuw02Rw).
-
-### Linux images for RISCV64 and ARM64
-
-Linux, e.g. Ubuntu, Debian or Devuan, can generally be installed to SBCs using
-the standard installer to produce an EFI/Grub setup that can be booted with
-on-board `u-boot`, at least if `u-boot` is a recent upstream/mainline version.
-However, there are situations where such a version of `u-boot` is not available
-(or not desirable) to install (e.g. many TV-boxes).
-For these situations it is useful to have premade Linux images that can be
-booted with existing `u-boot` and run-as is, only relying on `u-boot`'s ability
-to do do `sysboot` via `extlinux.conf` (either directly or via chainloading of
-another stage of `u-boot`).
-
-Linux images with Debian, Devuan or Ubuntu for RISCV64 and ARM64/AARCH64 can
-be created with the scripts
-[`debuntu_dbstrap_aarch64.bash`](debuntu_dbstrap_aarch64.bash)
-and [`debuntu_dbstrap_riscv64.bash`](debuntu_dbstrap_riscv64.bash).
-Images built with these script can be downloaded from
-[here (aarch64)](https://mega.nz/folder/CBM0hCTD#GDw2iXQpfeoqgWJ45E2Seg) and
-[here (riscv64)](https://mega.nz/folder/PAtXyRgA#SI9z7Hgz2n-S7BLk2SuM2A).
-
-### Image creation using QEMU
-
-A convenient way to create an RISCV64/ARM64 Linux image is to run a native
-ARM64/RISCV64 installer (e.g. in iso file format) in QEMU on e.g. an x86_64
-host and install directly onto an SD/USB attached to the host.
-These images will typically be EFI images and can be booted on a
-SBC/TV-box using e.g. `Petitboot`/`u-root`.
-A short description of how use QEMU for image creation like this
-is given in [`README_QEMU_inst.md`](README_QEMU_inst.md).
 
 ## Screenshots
 
