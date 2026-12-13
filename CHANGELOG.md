@@ -13,7 +13,8 @@ The author is Tripole unless otherwise noted.
 ## [v0.22] 26-12-11
 
 ## Added (Qwen3.8, some assistance by Tripole)
- - ssh remote mode (dropbear ssh server, static or first-connect generated host key).
+ - ssh remote mode (dropbear ssh server, static or first-connect generated
+   host key).
 
 ## [v0.21] 26-11-12
 
@@ -76,6 +77,12 @@ The author is Tripole unless otherwise noted.
  - First commit.
 
 # petitboot_mkinitrd_riscv64.bash
+
+## [v0.18] 26-12-13
+
+# Added (Qwen3.8)
+ - ssh remote mode (dropbear ssh server, static or first-connect generated
+   host key); ported from aarch64
 
 ## [v0.17] 26-11-12
 
