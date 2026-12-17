@@ -10,6 +10,11 @@ The author is Tripole unless otherwise noted.
 
 # petitboot_mkinitrd_aarch64.bash
 
+## [v0.23] 26-12-17
+
+## Added (Tripole and Qwen3.8)
+ - ssh host key on disk (option)
+
 ## [v0.22] 26-12-11
 
 ## Added (Qwen3.8, some assistance by Tripole)
@@ -77,6 +82,11 @@ The author is Tripole unless otherwise noted.
  - First commit.
 
 # petitboot_mkinitrd_riscv64.bash
+
+## [v0.19] 26-12-17
+
+## Added (Tripole and Qwen3.8)
+ - ssh host key on disk (option)
 
 ## [v0.18] 26-12-13
 
