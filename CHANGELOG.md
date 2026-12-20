@@ -10,14 +10,19 @@ The author is Tripole unless otherwise noted.
 
 # petitboot_mkinitrd_aarch64.bash
 
+## [v0.24] 26-12-20
+
+### Changed
+ - Fix logic flow and handling of defaults in init.
+
 ## [v0.23] 26-12-17
 
-## Added (Tripole and Qwen3.8)
+### Added (Tripole and Qwen3.8)
  - ssh host key on disk (option)
 
 ## [v0.22] 26-12-11
 
-## Added (Qwen3.8, some assistance by Tripole)
+### Added (Qwen3.8, some assistance by Tripole)
  - ssh remote mode (dropbear ssh server, static or first-connect generated
    host key).
 
@@ -83,14 +88,19 @@ The author is Tripole unless otherwise noted.
 
 # petitboot_mkinitrd_riscv64.bash
 
+## [v0.20] 26-12-20
+
+### Changed
+ - Fix logic flow and handling of defaults in init.
+
 ## [v0.19] 26-12-17
 
-## Added (Tripole and Qwen3.8)
+### Added (Tripole and Qwen3.8)
  - ssh host key on disk (option)
 
 ## [v0.18] 26-12-13
 
-# Added (Qwen3.8)
+### Added (Qwen3.8)
  - ssh remote mode (dropbear ssh server, static or first-connect generated
    host key); ported from aarch64
 
