@@ -2,6 +2,7 @@
 
 # petitboot_mkinitrd_aarch64.bash
 #
+# 26-12-20: v0.24, Tripole (fix init logic flow)
 # 26-12-17: v0.23, Tripole and Qwen3.8 (ssh host key on disk)
 # 26-12-11: v0.22, Qwen3.8 and Tripole (dropbear; ssh remote mode)
 # 26-11-12: v0.21, Qwen3.8
@@ -97,14 +98,14 @@
 #       as-is.) The compression formats recognized for kernels are gzip, xz,
 #       bzip2, lzma, lzo and zstd.
 #   -- Remote mode (telnet or ssh) ---
-#   If the option pb_rootpw is defined, along with one of the two options
-#   pb_ipstr or pb_hostname, then Petitboot starts in telnet remote mode, where
-#   the UI can be accessed via telnet (and the console will only give a shell).
-#   If the option pb_clientkeypub is defined, together with one of pb_ipstr or
-#   pb_hostname, then Petitboot starts in ssh remote mode, where the UI can be
-#   accessed via ssh (and the console will only give a shell). If the options
-#   for both remote modes are given, ssh mode takes precedence (telnet is not
-#   started; a notice is given on the console).
+#   Petitboot has two remote modes where the UI is accessed via telnet or ssh
+#   login (as root). In remote mode, the console will only give a shell.
+#   (1) If the option pb_rootpw is defined, along with one of the two options
+#       pb_ipstr or pb_hostname, then Petitboot starts in telnet remote mode,
+#   (2) If the option pb_clientkeypub is defined, together with one of pb_ipstr
+#       or pb_hostname, then Petitboot starts in ssh remote mode.
+#   If the options for both remote modes are given, ssh mode takes precedence
+#   (telnet is not started; a notice is given on the console).
 #   --- Options common for remote mode (telnet and ssh) ---
 #   * pb_ipstr={xxx.yyy.zzz.uuu/vv,undef} (default is undef) IPv4 addr/prefix.
 #       The option pb_ipstr sets the IP address and subnet size (prefix) in rm.
@@ -493,22 +494,24 @@ init_script=$(cat <<"EOF"
 # Adapted from Raptor Engineering's How-To note on Petitboot.
 # https://www.raptorengineering.com/content/kb/1.html
 
-# This script can collect and use nine arguments from the kernel command
-# line (typically the trailing part). Another three arguments from the kernel
-# command line are used in scripts in the initramfs. The arguments used in
-# this script are pb_no_autoboot, pb_nonet, pb_delay, pb_ipstr, and pb_rootpw,
-# pb_hostname, pb_netdev (telnet remote mode) and pb_clientkeypub,
-# pb_hostkeypriv (ssh remote mode). If the parameter pb_rootpw is defined,
-# along with one of the two parameters pb_ipstr or pb_hostname, then Petitboot
-# starts in telnet remote mode, where the UI can be accessed via telnet (and
-# the console will only give a shell). If the parameter pb_clientkeypub is
-# defined (together with one of pb_ipstr or pb_hostname), then Petitboot
-# starts in ssh remote mode, where the UI can be accessed via ssh (and the
-# console will only give a shell). If the parameter pb_hostkeypriv is defined
-# it is used to provide the host key (otherwise a host key is generated when a
-# connection is initiated) and the host key can be provided in two ways, see
-# below. If the parameters for both remote modes are given, ssh mode takes
-# precedence (telnet is not started; a notice is given on the console).
+# This script can collect and use nine parameters that are passed as arguments
+# from the kernel command line (all nine arguments are optional). Another three
+# arguments from the kernel command line are passed to other scripts in the
+# initramfs. The arguments used in this script are; pb_no_autoboot, pb_nonet,
+# pb_delay, pb_ipstr, and (for remote modes), pb_hostname, pb_netdev and (for
+# telnet remote mode) pb_rootpw and (for ssh remote mode) pb_clientkeypub,
+# pb_hostkeypriv. The console mode is default; telnet or ssh remote mode is
+# invoked as follows. If the parameter pb_rootpw is defined, along with one of
+# the two parameters pb_ipstr or pb_hostname, then Petitboot starts in telnet
+# remote mode where the UI can be accessed via telnet (and the console will
+# only give a shell). If the parameter pb_clientkeypub is defined, together
+# with one of pb_ipstr or pb_hostname, then Petitboot starts in ssh remote
+# mode where the UI can be accessed via ssh (and the console will only give a
+# shell). In ssh mode, if the parameter pb_hostkeypriv is defined it is used
+# to provide the host key (otherwise a host key is generated when a connection
+# is initiated) and the host key can be provided in two ways, see below. If
+# the parameters for both remote modes are given, ssh mode takes precedence
+# (telnet is not started; a notice is given on the console).
 # The options these parameters represent are described in more detail below.
 
 # Kernel command line arguments/options used in this script:
@@ -527,8 +530,8 @@ init_script=$(cat <<"EOF"
 #   comes up. This can be useful to let certain hardware "settle" (see below).
 #
 #   -- Options common for remote mode (telnet and ssh) --
-# * pb_netdev={string}, default is eth0. Network device name for remote mode.
-# * pb_hostname={string,undef}, default is undefined. Hostname for DHCP.
+# * pb_netdev={string,undef}, default is eth0. Net dev name for remote mode.
+# * pb_hostname={string,undef}, default is petitboot. Hostname for DHCP.
 # * pb_ipstr={xxx.yyy.zzz.uuu/vv,undef}, default is undef, IPv4 addr/prefix.
 #   The option pb_ipstr sets IP address and subnet size for static addr.
 #
@@ -544,9 +547,9 @@ init_script=$(cat <<"EOF"
 #   dropbear when a connection is initiated).
 # * pb_clientkeypub={base64 string,undef}, default is undefined. The base64
 #   part (only) of an "ssh-ed25519" public key line (authorized_keys format,
-#   without the "ssh-ed25519 " prefix and without a comment). It is not
-#   secret. (No whitespace is allowed on the kernel command line, hence the
-#   prefix is re-added below.)
+#   without the "ssh-ed25519 " prefix and without a comment). (No whitespace is
+#   allowed on the kernel command line, hence the prefix is re-added below.)
+#   Note: No integrity check of the client public key is performed.
 # * pb_hostkeypriv={base64 string,undef}, default is undefined. This option
 #   can be used to provide the host key in two ways: (1) pb_hostkeypriv can be
 #   a string which is the base64 encoding (one line, no whitespace) of an
@@ -561,23 +564,23 @@ init_script=$(cat <<"EOF"
 #   by design it resides in plain view on a disk partition.
 #
 # Kernel command line arguments used in other scripts:
-# * pb_no_decompr={true,false}, default false. Decompression of a kernel to be
-#   loaded is never attempted if this option is set to true. (In the default
-#   mode, the code will detect uncompressed items and leave them as-is.) The
-#   compression formats recognized for kernels are gzip, xz, bzip2, lzma, lzo
-#   and zstd.
-# * pb_displ={{M,m},d,{b,s}}, default ds. Used in the dmidecode/sysinfo cmd.
-#   Determines what is displayed in the header of Petitboot's main screen.
+# * pb_no_decompr={true,false,undef}, default false. If this option is set to
+#   true, kernel decompression (at kexec load) is never attempted. (In default
+#   mode, the kexec wrapper code will detect compressed kernels and decompress
+#   them but leave uncompressed kernels as-is.) The compression formats
+#   recognized for kernels are gzip, xz, bzip2, lzma, lzo and zstd.
+# * pb_displ={{M,m},d,{b,s},undef}, default ds. Used in the dmidecode/sysinfo
+#   cmd. Determines what is displayed in the header of Petitboot's main screen.
 #   The format descriptors are: M,m = manufacturer (long, short), d = product
 #   name, b = board info string, s = SoC info string.
 # * pb_mem_max={hex number,undef}, default undef. Passed to kexec_wrapper.sh
 #   via the shell that kexec_wrapper is executed in (Petitboot main UI or the
 #   telnet/ssh login shell in remote mode).
 
-if [ "$pb_no_autoboot" != "false" ] && [ "$pb_no_autoboot" != "true" ] ; then
+if [ "$pb_no_autoboot" != "true" ] ; then
     pb_no_autoboot=false
 fi
-if [ "$pb_nonet" != "false"] && [ "$pb_nonet" != "true" ] ; then
+if [ "$pb_nonet" != "true" ] ; then
     pb_nonet=false
 fi
 if [ ! -z "${pb_delay##*[!0-9]*}" ] ; then
@@ -585,10 +588,35 @@ if [ ! -z "${pb_delay##*[!0-9]*}" ] ; then
 else
     delay=1
 fi
+if [ -z "$pb_netdev" ] ; then
+    pb_netdev=eth0
+fi
+if [ -z "$pb_ipstr" ] && [ -z "$pb_hostname" ] ; then
+    pb_hostname=petitboot
+fi
 
-# This hack with a delay + some writing to the tty seems to be needed for the
-# ncurses menu/UI to come up correctly (on some monitors/ttys). Also, some time
-# may be needed for udev/pb-discover to detect/parse all devices/partitions.
+# ssh remote mode has priority over telnet remote mode.
+telnet_mode=""
+ssh_mode=""
+if [ "$pb_nonet" = "false" ] ; then
+    if [ ! -z "$pb_clientkeypub" ] ; then
+        if [ ! -z "$pb_ipstr" ] ; then
+            ssh_mode=static
+        else
+            ssh_mode=dhcp
+        fi
+        telnet_mode=""
+    elif [ ! -z "$pb_rootpw" ] ; then
+        if [ ! -z "$pb_ipstr" ] ; then
+             telnet_mode=static
+        else
+             telnet_mode=dhcp
+        fi
+    fi
+fi
+
+# A short delay is sometimes needed for udev/pb-discover to detect/parse all
+# devices/partitions, e.g. if devices are attached via USB.
 start_wait () {
     wait_secs=$1
     if [ "$wait_secs" -gt "1" ]; then
@@ -603,37 +631,6 @@ start_wait () {
         sleep 1s
     fi
 }
-
-# Check if remote mode (via telnet or ssh) is to be enabled.
-# ssh mode takes precedence over telnet mode: on an untrusted network we
-# do not want a plain text login channel left open (e.g. by a stale
-# pb_rootpw in the boot configuration).
-telnet_mode=""
-ssh_mode=""
-netdev=eth0
-if [ "$pb_nonet" = "false" ] && [ ! -z "$pb_rootpw" ] && \
-     ( [ ! -z "$pb_ipstr" ] || [ ! -z "$pb_hostname" ] ) ; then
-    if [ ! -z "$pb_hostname" ]; then
-        telnet_mode=dhcp
-    else
-        telnet_mode=static
-    fi
-    if [ ! -z "$pb_netdev" ]; then
-        netdev=$pb_netdev
-    fi
-fi
-if [ "$pb_nonet" = "false" ] && [ ! -z "$pb_clientkeypub" ] && \
-     ( [ ! -z "$pb_ipstr" ] || [ ! -z "$pb_hostname" ] ) ; then
-    if [ ! -z "$pb_hostname" ]; then
-        ssh_mode=dhcp
-    else
-        ssh_mode=static
-    fi
-    if [ ! -z "$pb_netdev" ]; then
-        netdev=$pb_netdev
-    fi
-    telnet_mode=""
-fi
 
 /bin/busybox --install -s
 
@@ -669,7 +666,7 @@ pb_nc_opt="-v"
 # wedges on the dead pty). Only loopback exists in the jail, so no PXE/netboot.
 # (In the messages below "[ -- -- ]" are for status and "[ ]" are for info.)
 if [ "$pb_nonet" = "true" ] ; then
-    # Set up a network namespace to deny Petiboot access to external networks.
+    # Start Petitboot in console mode without network access.
     /bin/ip netns add mininet
     /bin/ip netns exec mininet /bin/ip link set dev lo up
     /bin/ip netns exec mininet "$pb_discover_cmd" $pb_discover_opt 2>/dev/null &
@@ -690,13 +687,13 @@ elif [ ! -z "$telnet_mode" ] ; then
     ip_addr=$(echo $pb_ipstr | cut -d '/' -f1)
     if [ "$telnet_mode" = "dhcp" ]; then
         hostname "$pb_hostname"
-        udhcpc -s /usr/share/udhcpc/simple.script -i "$netdev" -x hostname:"$pb_hostname"
+        udhcpc -s /usr/share/udhcpc/simple.script -i "$pb_netdev" -x hostname:"$pb_hostname"
         echo "[ -- Waiting for telnet login (root, tcp/23) on host: '$pb_hostname' -- ]"
     else
         hostname "pb-${ip_addr}"
-        ip addr add "$pb_ipstr" dev "$netdev"
+        ip addr add "$pb_ipstr" dev "$pb_netdev"
         sleep 1
-        ip link set dev "$netdev" up
+        ip link set dev "$pb_netdev" up
         echo "[ -- Waiting for telnet login (root, tcp/23) on IP: $ip_addr -- ]"
     fi
     /usr/sbin/telnetd
@@ -708,15 +705,16 @@ elif [ ! -z "$ssh_mode" ] ; then
     /bin/ip netns exec mininet /bin/ip link set dev lo up
     mkdir -p /root
     mkdir -p /etc/dropbear
-    # Pre-created (0 bytes, 0600, root:root): The user supplied host key
-    # (converted from a base64 encoded version given on the kernel command
-    # line or in native format in a file on disk) is written into this file
-    # below, always via a shell redirect (">"). A redirect never changes
-    # the mode of an existing file, so the private key file is always left
-    # 0600, regardless of umask or of the mode of the key file on disk.
-    # (busybox cp is deliberately NOT used for this: with its default
-    # configuration it unlinks and recreates an existing destination with
-    # the source file's mode, which would clobber the 0600.)
+    # The file /etc/dropbear/openssh_ed25519_host_key holds (eventually) the
+    # user supplied host key (converted from a base64 encoded version given on
+    # the kernel command line or in native format in a file on disk). The key
+    # file is pre-created with length 0, root:root (user:group) and permissions
+    # 0600. All subsequent writes to this file are done with redirect (">").
+    # A redirect never changes the mode of an existing file, so the private key
+    # file is always left 0600, regardless of umask or of the mode of the key
+    # file on disk. (The busybox cp command is deliberately NOT used; with its
+    # default configuration it unlinks and recreates an existing destination
+    # with the source file's mode, which would clobber the 0600.)
     touch /etc/dropbear/openssh_ed25519_host_key
     chmod 600 /etc/dropbear/openssh_ed25519_host_key
     mkdir -p /root/.ssh
@@ -740,18 +738,18 @@ elif [ ! -z "$ssh_mode" ] ; then
     echo -e "sleep $delay && $pb_nc_cmd $pb_nc_opt" >> /root/.profile
     if [ ! -z "$pb_rootpw" ]; then
         echo "[ NOTE: Both pb_rootpw AND pb_clientkeypub are set; ]"
-        echo "[ (ssh takes precedence and telnet is NOT started). ]"
+        echo "[ ssh has priority and telnet is NOT started. ]"
     fi
 
     dropbear_hostkey_opt="-R"
     if [ ! -z "$pb_hostkeypriv" ] ; then
         # The two formats for pb_hostkeypriv are described in the file header.
-        # For the on-disk key file the format is
+        # For a key file on disk the format is
         #     "path:<UUID>:/here/is/hostkeyfile"
         # where path is literal and hostkeyfile is an openssh ed25519 key file.
         # The key is written into the pre-created (0 bytes, 0600) file
-        # /etc/dropbear/openssh_ed25519_host_key (see the pre-creation above)
-        # via a shell redirect, which preserves the file's 0600 mode.
+        # /etc/dropbear/openssh_ed25519_host_key (see above) via a shell
+        # redirect, which preserves the file's 0600 mode.
         # "path:" prefix test via parameter expansion (busybox ash's [ = ]
         # is a plain strcmp with no pattern matching, so no glob test).
         if [ "${pb_hostkeypriv#path:}" != "$pb_hostkeypriv" ] ; then
@@ -769,7 +767,7 @@ elif [ ! -z "$ssh_mode" ] ; then
                 echo "[ WARNING: UUID '$pb_hkp_uuid' matches more than one block device. ]"
             else
                 pb_hkp_devpath=${pb_hkp_dev}${pb_hkp_path}
-                echo "[ Host key file given as path '$pb_hkp_devpath', checking. ]"
+                echo "[ Host key given as file path '$pb_hkp_devpath', checking. ]"
                 mkdir -p /mnt
                 if mount -o ro "$pb_hkp_dev" /mnt ; then
                     if [ -f "/mnt${pb_hkp_path}" ] ; then
@@ -810,13 +808,13 @@ elif [ ! -z "$ssh_mode" ] ; then
     ip_addr=$(echo $pb_ipstr | cut -d '/' -f1)
     if [ "$ssh_mode" = "dhcp" ]; then
         hostname "$pb_hostname"
-        udhcpc -s /usr/share/udhcpc/simple.script -i "$netdev" -x hostname:"$pb_hostname"
+        udhcpc -s /usr/share/udhcpc/simple.script -i "$pb_netdev" -x hostname:"$pb_hostname"
         echo "[ -- Waiting for ssh login (root, tcp/22) on host: '$pb_hostname' -- ]"
     else
         hostname "pb-${ip_addr}"
-        ip addr add "$pb_ipstr" dev "$netdev"
+        ip addr add "$pb_ipstr" dev "$pb_netdev"
         sleep 1
-        ip link set dev "$netdev" up
+        ip link set dev "$pb_netdev" up
         echo "[ -- Waiting for ssh login (root, tcp/22) on IP: $ip_addr -- ]"
     fi
 
@@ -1536,7 +1534,7 @@ tar -xf "${temp_dir}/downloads/${pb_tarball_local_name}" -C "${temp_dir}/petitbo
 cd "${temp_dir}/petitboot/petitboot-v${petitboot_ver}"
 
 log_info " Applying Petitboot patches (a failed patch is fatal; the"
-echo "         resulting initramfs would be suspect and must not be used) ..."
+echo "          resulting initramfs would be suspect and must not be used) ..."
 for pb_patch in "${pb_patch_list[@]}"; do
     if ! patch -N -p1 --ignore-whitespace <\
       "${temp_dir}/${bootdisk_dir}/${pb_patch_dir}/${pb_patch}"; then
