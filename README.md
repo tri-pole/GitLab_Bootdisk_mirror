@@ -3,10 +3,9 @@
 
 __News:__
 `Petitboot` built with our scripts now runs on both on ARM64/AARCH64 and
-RISCV64, e.g. on VisionFive 2 (on UART/serial console, and on HDMI if the
-kernel supports it). For both architectures the ability to boot compressed
-kernels (e.g. recent Fedora) has also been added as well as an option for
-remote mode (Petitboot UI over telnet or ssh).
+RISCV64. For both architectures the ability to boot compressed kernels (e.g.
+recent Fedora) is now incorporated as well as an option for remote mode
+(`Petitboot` UI over telnet or ssh).
 
 __TL;DR:__
 On an single board computer (SBC) or TV-box with working u-boot you can get
