@@ -2,6 +2,7 @@
 
 # petitboot_mkinitrd_aarch64.bash
 #
+# 26-12-29: v0.25, Tripole (use kexec_load())
 # 26-12-20: v0.24, Tripole (fix init logic flow)
 # 26-12-17: v0.23, Tripole and Qwen3.8 (ssh host key on disk)
 # 26-12-11: v0.22, Qwen3.8 and Tripole (dropbear; ssh remote mode)
@@ -74,6 +75,13 @@
 #   delay of a few secs (configurable) before starting the main UI to allow
 #   for all devices to be detected before the UI is drawn but sometimes, e.g.
 #   when many devices are connected, the scan may take even longer.
+# - A grub.cfg entry parsed by Petitboot can have a missing dtb entry; in this
+#   case the dtb that is already in use by the kernel running Petitboot will be
+#   inherited by the kernel booted into. If the dtb entry exists, Petitboot
+#   will load that dtb along with the new kernel. (Loading a new dtb after the
+#   first one can have unexpected consequences: Any in-memory edits that the
+#   first bootloader that runs before Petitboot does to the first dtb will not
+#   be applied to the second dtb loaded by Petitboot.)
 # - There are twelve kernel command line options that can be sent to the kernel
 #   running Petitboot and which will direct the behavior of Petitboot:
 #   * pb_no_autoboot={true,false} (default false). No autoboot if true.
@@ -974,7 +982,7 @@ EOF
 kexec_wrapper=$(cat <<"EOF"
 #!/bin/sh
 
-# 26-01-01, 26-02-10, Tripole
+# 26-01-01, 26-02-10, 26-12-29, Tripole
 
 # This script performs filtering of the kexec call from Petitboot and can do
 # (optional) decompression of kernels before calling kexec (the binary).
@@ -984,6 +992,22 @@ kexec_wrapper=$(cat <<"EOF"
 # pb_mem_max can be used to restrict the loading region of the initrd during
 # kexec which can sometimes be needed (for more info, see the file
 # /usr/share/kexectools/README_memmax.txt).
+# In recent versions of kexec-tools (e.g. 2.0.30) the default kexec syscall has
+# changed from kexec_load() to kexec_file_load() (cf. e.g. main() in kexec.c).
+# For ARM64 this has an important consequence since the ARM64 kexec_file_load()
+# syscall has no parameter for a device tree. (At kexec load, any dtb specified
+# on the command line is silently ignored: This stems from security motivated
+# decisions, made when kexec_file_load was implemented for ARM64. For this
+# reason a dtb entry is often not created by Grub on ARM64.) As a consequence,
+# on ARM64, any dtb specified in grub.cfg and picked up by Petitboot is, under
+# the default behavior of kexec, ignored at the kexec load stage and instead
+# the dtb for the kernel running Petitboot is inherited by the next kernel.
+# Since we here want to be able to specify a dtb also at kexec load, to be used
+# by the next kernel, we override the kexec default behavior and specify the
+# kexec_load() syscall to be used by kexec instead. (If no dtb is specified in
+# the grub.cfg that is used for kexec then the first dtb already loaded is
+# inherited by the kernel booted by kexec, as in the default ARM64 behavior
+# with kexec_file_load().)
 
 kexec_binary="/sbin/kexec_bin" # The real McCoy.
 
@@ -1009,8 +1033,9 @@ fi
 #                  --append=<can_be_several_whitespace_separated_substrings> \
 #                  /path/to/kernel
 # where the all options except the last /path/to/kernel are optional. The call
-# kexec -s (file based kexec syscall) is here translated to kexec -l (ordinary
-# kexec operation). The call kexec -f is only tried by Petitboot if -e fails.
+# kexec -s (file based kexec syscall) is here translated to kexec -l -c (forced
+# classic kexec operation). The call kexec -f is only tried by Petitboot if -e
+# fails.
 
 # Below we unpack the kexec call, filter the arguments, and send a repackaged
 # version to kexec_binary (after optional kernel decompression).
@@ -1078,7 +1103,7 @@ else
     # If --command-line is absent the --append contents is used as cmdline.
     # If the argument to --command-line or --append is a string that contains
     # whitespace (and it often does) it must be enclosed in double quotes.
-    call_str_head="--load $kernel_path $opt_args_str $call_mem_append_str"
+    call_str_head="--load --kexec-syscall $kernel_path $opt_args_str $call_mem_append_str"
     call_str_tail=" --command-line="\"${append_args}\"
     call_str_raw=${call_str_head}${call_str_tail}
     call_str=$(echo $call_str_raw | tr -s ' ') # Squeeze any multiple spaces.

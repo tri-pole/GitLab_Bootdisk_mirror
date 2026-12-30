@@ -7,6 +7,11 @@ The author is Tripole unless otherwise noted.
 
 # petitboot_mkinitrd_aarch64.bash
 
+## [v0.25] 26-12-29 
+
+### Changed
+ - Use kexec_load() syscall on ARM64/AARCH64.
+
 ## [v0.24] 26-12-20
 
 ### Changed

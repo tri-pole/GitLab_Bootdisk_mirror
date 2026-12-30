@@ -76,6 +76,13 @@
 #   default delay of a few secs (configurable) before starting the main UI to
 #   allow for all devices to be detected before the UI is drawn but sometimes,
 #   e.g. when many devices are connected, the scan may take even longer.
+# - A grub.cfg entry parsed by Petitboot can have a missing dtb entry; in this
+#   case the dtb that is already in use by the kernel running Petitboot will be
+#   inherited by the kernel booted into. If the dtb entry exists, Petitboot
+#   will load that dtb along with the new kernel. (Loading a new dtb after the
+#   first one can have unexpected consequences: Any in-memory edits that the
+#   first bootloader that runs before Petitboot does to the first dtb will not
+#   be applied to the second dtb loaded by Petitboot.)
 # - There are twelve kernel command line options that can be sent to the kernel
 #   running Petitboot and which will direct the behavior of Petitboot:
 #   * pb_no_autoboot={true,false} (default false). No autoboot if true.
@@ -1007,9 +1014,16 @@ kexec_wrapper=$(cat <<"EOF"
 # pb_mem_max can be used to restrict the loading region of the initrd during
 # kexec which can sometimes be needed (for more info, see the file
 # /usr/share/kexectools/README_memmax.txt).
-# For RISCV64 we use a kexec binary which is based on a patched version of the
-# code, due to Nick Kossifidis and Song Shuai (sugarfillet) described here:
-# https://lkml.iu.edu/hypermail/linux/kernel/2309.1/07133.html.
+# The kexec binary we use for RISCV64 is built from a patched version of
+# kexec-tools, due to Nick Kossifidis and Song Shuai "sugarfillet", see
+# https://lkml.iu.edu/hypermail/linux/kernel/2309.1/07133.html. With this
+# patch, the kexec binary can load standard RISCV64 kernels of type 'Image'.
+# The kernel booting using the kexec binary must have support for either
+# the classic kexec_load() call or the newer kexec_file_load() call.
+# (Petitboot first tries 'kexec -l' and if this fails tries 'kexec -s' (see
+# boot.c). In this version of kexec-tools the option '-l' means
+# "do classic kexec_load()" and the '-s' option means "do kexec_file_load()",
+# see main() in kexec.c)
 
 kexec_binary="/sbin/kexec_bin" # The real McCoy.
 
@@ -1036,7 +1050,7 @@ fi
 #                  --append=<can_be_several_whitespace_separated_substrings> \
 #                  /path/to/kernel
 # where the all options except the last /path/to/kernel are optional. The call
-# kexec -s (file based kexec syscall) is here translated to kexec -l (ordinary
+# kexec -s (file based kexec syscall) is here translated to kexec -l (classic
 # kexec operation). The call kexec -f is only tried by Petitboot if -e fails.
 
 # Below we unpack the kexec call, filter the arguments, and send a repackaged
