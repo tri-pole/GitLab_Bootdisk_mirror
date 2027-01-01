@@ -23,7 +23,7 @@
 # def. below) running in QEMU (qemu-system-aarch64) and in docker container
 # on x86_64. (Cross compilation is not possible since some libs/utils are
 # copied from the build host, see below.) The initramfs has been tested on
-# Ugoos AM6 plus and on Le Potato.
+# Ugoos AM6 plus, Libre Computer Le Potato and Radxa Dragon Q6A.
 
 # Dependencies: GNU build tools w/ compiler suite, installed dependencies for
 # the packages kexec, busybox, iproute2, e2fsprogs, petitboot, eudev and
@@ -39,7 +39,7 @@
 # with some conf files), namely file, grep, unzstd (see copy_*_list below).
 
 # Patches: Some patches are applied to Petitboot to adjust functionality and to
-# fix some compatibility issues with recent ncurses. These patches are 
+# fix some compatibility issues with recent ncurses. These patches are
 # downloaded and applied as part of the build. The script extract-vmlinux from
 # Linux src script is downloaded and patched at build time as well.
 
@@ -52,6 +52,7 @@
 # (4 cores, on a reasonably modern cpu) and about 6m on bare metal (AM6 plus).
 
 # Inspiration taken from: https://www.raptorengineering.com/content/kb/1.html
+# (also saved at https://web.archive.org).
 
 # About the build: By default, the build config files etc. for each component
 # are stored also in the resulting initramfs; search for build.tgz in the code
@@ -66,7 +67,8 @@
 #   Manufacturer, Model and Board data in the top margin of the Petitboot menu.
 # - gpg (which is only needed for verifying signed or encrypted boot) is not
 #   properly setup (missing certificates and libraries); for instructions, see
-#   e.g. the notes at raptorengineering.com in the link above.
+#   e.g. the notes at raptorengineering.com in the link above. For secure boot
+#   the kexec_file_load() syscall must be used; see kexec_wrapper below.
 # - Some files (libraries and executables, cf. below) are simply copied from
 #   the host.
 # - Sometimes there is a delay before any bootable configurations show up in
@@ -76,12 +78,12 @@
 #   for all devices to be detected before the UI is drawn but sometimes, e.g.
 #   when many devices are connected, the scan may take even longer.
 # - A grub.cfg entry parsed by Petitboot can have a missing dtb entry; in this
-#   case the dtb that is already in use by the kernel running Petitboot will be
-#   inherited by the kernel booted into. If the dtb entry exists, Petitboot
-#   will load that dtb along with the new kernel. (Loading a new dtb after the
-#   first one can have unexpected consequences: Any in-memory edits that the
-#   first bootloader that runs before Petitboot does to the first dtb will not
-#   be applied to the second dtb loaded by Petitboot.)
+#   case the dtb that is already in use by the kernel running Petitboot will
+#   be inherited by the kernel booted into. If the dtb entry exists, Petitboot
+#   will load that dtb along with the new kernel. See kexec_wrapper below.
+#   (Loading a new dtb after the first one can have unexpected consequences:
+#   Any in-memory edits done to the dtb loaded by the first bootloader (e.g.
+#   u-boot/EFI) will not be applied to the new dtb loaded by Petitboot.)
 # - There are twelve kernel command line options that can be sent to the kernel
 #   running Petitboot and which will direct the behavior of Petitboot:
 #   * pb_no_autoboot={true,false} (default false). No autoboot if true.

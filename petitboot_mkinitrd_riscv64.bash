@@ -51,6 +51,7 @@
 # (4 cores, on a reasonably modern box) and less than 13m on bare metal (VF2).
 
 # Inspiration taken from: https://www.raptorengineering.com/content/kb/1.html
+# (also saved at https://web.archive.org).
 
 # About the build: By default, the build config files etc. for each component
 # are stored also in the resulting initramfs; search for build.tgz in the code
