@@ -105,15 +105,22 @@ Some examples of the boot screen in `Petitboot`.
 
 `Petitboot` running on VisionFive 2 with serial console display (80x24 window).
 
-![Boot menu in Petitboot](/images/petitboot_riscv64_bootscr.png "Petitboot")*The
+![Boot menu in Petitboot](./images/petitboot_riscv64_bootscr.png "Petitboot")*The
 boot menu screen in Petitboot running on VisionFive 2 with bootable Linux images
 on SD, USB and nvme.*
+
+`Petitboot` running on Radxa Dragon Q6A in remote mode (80x24 window).
+
+![Boot menu in Petitboot](./images/petitboot_q6a_bootscr.png "Petitboot")*The
+boot menu screen in Petitboot (chainloaded via EFI/Grub) running on Radxa Dragon
+Q6A with bootable Linux images on nvme and eMMC. (The kernels < 7.2.y here
+do not have enough support for this board.)*
 
 An older (low resolution) screenshot of `Petitboot` running on Ugoos AM6 plus
 with display on HDMI screen (1366x768 resolution).
 
-![Boot menu in Petitboot](/images/petitboot-bootscreen.png "Petitboot")*The
-boot menu screen encountered after boot with a Petitboot bootdisk.*
+![Boot menu in Petitboot](./images/petitboot-bootscreen.png "Petitboot")*The
+boot menu screen in Petitboot.*
 
 ## Acknowledgment
 
