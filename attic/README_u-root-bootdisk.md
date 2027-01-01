@@ -10,16 +10,19 @@ A simple way to add a second bootloader to the boot chain is to dedicate a disk
 partition (e.g. on removable media) to the task and thus create a
 [bootdisk](https://en.wikipedia.org/wiki/Boot_disk).
 
-This document gives some background to multi-booting with `u-root` and in the
-companion document [README_diy-bootdisk.md](README_diy-bootdisk.md) details
-for setting up a bootdisk for Amlogic SoC based TV-boxes are described.
+The information provided here is directly applicable to Amlogic based TV-boxes
+and SBCs but should also be applicable to other SOCs with the proper
+modifications of the usage of `u-boot` in the boot process.
+In the companion document [README_diy-bootdisk.md](README_diy-bootdisk.md)
+details for setting up a bootdisk with `u-root` for Amlogic based TV-boxes are
+described.
 
-_Note added in Dec. 2026:_ The information here is slightly dated and is mostly
-for historical context but could still be useful for TV-boxes.
+_Note added in Dec. 2026:_ The material here is a reworked version of some
+slightly dated information.
 
 ## Function
 
-`u-root` is implemented in the form on an initramfs which is run by the first
+`u-root` is implemented in the form on an initramfs which is used by the first
 Linux kernel booted.
 The first bootloader can be any bootloader that can boot a Linux kernel but
 for simplicitly we assume that it is `u-boot` (standard on TV boxes).
@@ -28,7 +31,7 @@ into the kernel for handling all the candidate boot media, as well as for the
 kexec mechanism (on ARM64AARCH64 the default is currently the syscall
 `kexec_file_load()`).
 
-### Steps in boot chain
+### Steps in the boot chain
 
 The board resident `u-boot` starts and scans storage devices for bootable
 configurations, as described by the boot scripts and configuration files
@@ -40,9 +43,10 @@ tools from `u-root`.
 These tools will initiate a scan for for bootable grub (or syslinux)
 configurations on the attached media and the results of the scan will be
 presented in a boot menu (see below).
-When an entry is selected, a function of `u-root` loads the new kernel and
-initramfs from the final boot target Linux image, and then executes a
-kexec reboot into the new kernel (and its associated initramfs).
+When a boot configuration entry is selected, a function of `u-root` loads
+the new kernel and initramfs from the configuration entry, and then
+executes a kexec reboot into the new kernel (with associated initramfs).
+
 The boot process is also described in
 [`README_diy-bootdisk.md`](./README_diy-bootdisk.md).
 
@@ -59,21 +63,16 @@ More information about `u-root` can be found at `u-root`'s
 available at the `u-root` shell prompt are listed at `u-root`'s GitHub page
 [here](https://github.com/u-root/u-root/tree/main/cmds/core).
 
-The information provided here is directly applicable to Amlogic based
-TV-boxes/SBCs but but should also be applicable to other SOCs with the
-proper modifications of the usage of `u-boot` in the boot process.
-
 ## Variants
 
 A `u-root` bootdisk can be set up in two variants; one with the chainloader
 `u-boot.ext` and one without the chainloader (which boots using board
-resident/vendor `u-boot` together with boot scripts on the `u-root-bootdisk`).
-The latter non chainloaded version enables a faster boot process but may not
-work for all TV-boxes/SBCs (this depends on the, typically older,
-resident/vendor version of `u-boot` and the kernel used to boot `u-root`)
-whereas the bootdisk using chainloading can probably be made to work for most
-(Amlogic based) TV-boxes/SBCs. The non chainloaded disk is the easiest to set
-up, however.
+resident/vendor `u-boot` together with boot scripts on the bootdisk).
+The non chainloaded version enables a faster boot process but may not work for
+all TV-boxes/SBCs (this depends on the resident/vendor version of `u-boot` and
+the kernel used to boot `u-root`) whereas the bootdisk using chainloading can
+probably be made to work for most (Amlogic based) TV-boxes/SBCs.
+The non chainloaded disk is the easiest to set up, however.
 
 _Remark:_ The term chainloading is used to describe two different things here.
 First, the bootdisk itself which is chainloaded by the board resident/vendor
@@ -85,12 +84,12 @@ It should be noted also that the bootdisks were developed for booting on
 TV-boxes with a rather old code base for the resident/vendor `u-boot` (often
 dating back to 2015) when `u-boot` was lacking some modern booting concepts.
 More recent versions of (e.g. resident/vendor) `u-boot` implement
-[`u-boot` Standard Boot](https://u-boot.readthedocs.io/en/latest/develop/bootstd.html)
+[Standard Boot](https://u-boot.readthedocs.io/en/latest/develop/bootstd.html)
 and should e.g. be able to directly detect and parse `extlinux.conf` files.
 Therefore, newer resident/vendor `u-boot` should be able to directly boot a
 non chainloaded bootdisk with an added `extlinux/extlinux.conf` (provided it
-is configured correctly, see e.g.
-[the `u-boot` reference](https://u-boot.readthedocs.io/en/latest/develop/distro.html#boot-configuration-files)).
+is configured correctly, see e.g. the
+[`u-boot` reference](https://u-boot.readthedocs.io/en/latest/develop/distro.html#boot-configuration-files)).
 
 More info about the internals of `u-root` and how to build and customize it
 can be found in [`README_diy-bootdisk.md`](./README_diy-bootdisk.md).
@@ -103,16 +102,16 @@ Builds of the initramfs for `u-root` can be found
 ## Caveats
 
 At present, the following four caveats exist for booting Linux ARM64 with
-`u-root` (loaded by `u-boot`):
+`u-root`:
 
-- The device tree (dtb) blob present on the target image (as indicated in the
-`grub.cfg` or `extlinux.conf` file) is not picked up and loaded along with the
-target kernel and initramfs.
-Instead, the dtb residing on the u-root-bootdisk (and used by the `u-root`
-kernel) is inherited.
+- The device tree binary (dtb) listed in the target boot configuration (given
+by an entry in `grub.cfg` or `extlinux.conf` file) is not picked up and loaded
+along with the target kernel and initramfs.
+Instead, the dtb residing on the bootdisk (and used by the kernel running
+`u-root`) is inherited.
 This is due to `u-root` implementing the `kexec_file_load()` call which, on
 ARM64/AARCH64, ignores the dtb load parameter (a design decision), see e.g.
-[this LWN.net article](https://lwn.net/Articles/772126/).
+[this LWN.net article](https://lwn.net/Articles/772126).
 
 - The file system where the target kernel and initramfs reside must be one of
 the following four types; FAT16, FAT32, EXT4 or XFS.
@@ -137,14 +136,13 @@ This works as intended on the two platforms tested (see below) but for other
 boxes some experimentation may be needed with e.g. the bootdisk on USB, with
 different `u-boot.ext` etc.
 
-The above assumes that the boot order of `u-boot` is set up so that external
-media is searched first, typically starting with SD (this is sometimes called
-multiboot also for `u-boot`).
+The above assumes that the boot order of first bootloader, e.g. `u-boot`, is
+set up so that external media is searched first, typically starting with SD
+(this is sometimes called multiboot also for `u-boot`).
 If this is not enabled by default, a "toothpick" reset (a.k.a. "user reset"
 or "update") with an appropriate Linux image attached (such as one of the
 bootdisks) can in general be used to alter the boot order on TV-boxes (see
 also [`README_diy-bootdisk.md`](./README_diy-bootdisk.md)).
-
 
 ## Platforms tested
 
@@ -177,7 +175,7 @@ links backwards from my sources. Two projects that have produced many of the
 original versions of scripts are [LibreElec](https://libreelec.tv) and
 [Armbian](https://www.armbian.com).
 
-## Acknowledgement
+## Acknowledgment
 
 Many thanks to user JFL at e.g. the Beelink and Manjaro forums for helping me
 test, debug and develop bootdisks.
